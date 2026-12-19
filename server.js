@@ -1,6 +1,8 @@
 // Votación Fotógrafos Deportivos de Ensenada
+// Cada dispositivo elige su top 3: tres votos que valen igual, un solo envío.
 // Servidor único estilo OnlyClick: entrypoint server.js, sin dependencias.
-// En Vercel: preset Node. Votos en Supabase (tabla separada votacion_votos).
+// En Vercel: preset Node. Votos en Supabase (tabla separada votacion_votos,
+// una fila por huella con nominee_ids de exactamente 3 nominados).
 // Sin variables de Supabase usa un archivo local (solo para pruebas locales;
 // en Vercel el disco es efímero, por eso en producción van las variables).
 const http = require('http');
@@ -63,20 +65,27 @@ function localWrite(votes) {
   fs.writeFileSync(LOCAL_FILE, JSON.stringify(votes, null, 2));
 }
 
-// Devuelve [{ nominee_id, fingerprint_hash }]
+// Devuelve [{ nominee_ids, fingerprint_hash }]: una fila por dispositivo.
 async function listVotes() {
   if (USE_SUPABASE) {
-    const res = await sbFetch('votacion_votos?select=nominee_id,fingerprint_hash');
+    const res = await sbFetch('votacion_votos?select=nominee_ids,fingerprint_hash');
     if (!res.ok) throw new Error('Supabase list ' + res.status);
     return res.json();
   }
   return localRead();
 }
 
+function nomineeIdsOf(row) {
+  if (!row) return [];
+  if (Array.isArray(row.nominee_ids)) return row.nominee_ids;
+  // Compatibilidad con archivos locales de la versión de un voto.
+  return row.nominee_id ? [row.nominee_id] : [];
+}
+
 async function findVote(fingerprintHash) {
   if (USE_SUPABASE) {
     const res = await sbFetch(
-      'votacion_votos?select=nominee_id&fingerprint_hash=eq.' + encodeURIComponent(fingerprintHash) + '&limit=1'
+      'votacion_votos?select=nominee_ids&fingerprint_hash=eq.' + encodeURIComponent(fingerprintHash) + '&limit=1'
     );
     if (!res.ok) throw new Error('Supabase find ' + res.status);
     const rows = await res.json();
@@ -85,43 +94,76 @@ async function findVote(fingerprintHash) {
   return localRead().find((v) => v.fingerprint_hash === fingerprintHash) || null;
 }
 
-// Inserta; si la huella ya existe devuelve { duplicate: true, nominee_id }
-async function insertVote(fingerprintHash, nomineeId) {
+// Inserta los 3 votos en una sola fila; la huella única en la base garantiza
+// un solo envío por dispositivo, también ante envíos simultáneos.
+async function insertVotes(fingerprintHash, nomineeIds) {
   if (USE_SUPABASE) {
     const res = await sbFetch('votacion_votos', {
       method: 'POST',
       headers: { Prefer: 'return=representation' },
-      body: JSON.stringify({ fingerprint_hash: fingerprintHash, nominee_id: nomineeId }),
+      body: JSON.stringify({ fingerprint_hash: fingerprintHash, nominee_ids: nomineeIds }),
     });
     if (res.status === 409) {
       const existing = await findVote(fingerprintHash);
-      return { duplicate: true, nominee_id: existing ? existing.nominee_id : null };
+      return { duplicate: true, nominee_ids: nomineeIdsOf(existing) };
     }
     if (!res.ok) throw new Error('Supabase insert ' + res.status + ' ' + (await res.text()));
-    return { duplicate: false, nominee_id: nomineeId };
+    return { duplicate: false, nominee_ids: nomineeIds };
   }
   const votes = localRead();
   const existing = votes.find((v) => v.fingerprint_hash === fingerprintHash);
-  if (existing) return { duplicate: true, nominee_id: existing.nominee_id };
-  votes.push({ fingerprint_hash: fingerprintHash, nominee_id: nomineeId, created_at: new Date().toISOString() });
+  if (existing) return { duplicate: true, nominee_ids: nomineeIdsOf(existing) };
+  votes.push({ fingerprint_hash: fingerprintHash, nominee_ids: nomineeIds, created_at: new Date().toISOString() });
   localWrite(votes);
-  return { duplicate: false, nominee_id: nomineeId };
+  return { duplicate: false, nominee_ids: nomineeIds };
 }
 
 async function resultsPayload(fingerprint) {
-  const votes = await listVotes();
+  const submissions = await listVotes();
   const counts = {};
   for (const n of NOMINEES) counts[n.key] = 0;
-  for (const v of votes) if (counts[v.nominee_id] !== undefined) counts[v.nominee_id] += 1;
-  let myVote = null;
+  let totalVotes = 0;
+  for (const row of submissions) {
+    for (const id of nomineeIdsOf(row)) {
+      if (counts[id] !== undefined) {
+        counts[id] += 1;
+        totalVotes += 1;
+      }
+    }
+  }
+
+  // Solo los lugares 1, 2 y 3 llevan votos/porcentaje. El ocultamiento se
+  // hace aquí: los conteos del resto nunca llegan a la página. Empates en
+  // un lugar del top 3 se muestran todos; sin votos no hay top 3.
+  const ranked = NOMINEES.map((n, index) => {
+    const votes = counts[n.key];
+    const rank = votes > 0 ? 1 + NOMINEES.filter((other) => counts[other.key] > votes).length : null;
+    const visible = rank !== null && rank <= 3;
+    return {
+      ...n,
+      votes: visible ? votes : null,
+      percent: visible && totalVotes > 0 ? Math.round((votes / totalVotes) * 1000) / 10 : null,
+      rank: visible ? rank : null,
+      _index: index,
+      _visible: visible,
+    };
+  });
+  const top = ranked.filter((n) => n._visible).sort((a, b) => a.rank - b.rank || a._index - b._index);
+  // El resto conserva el orden original de nominados, para que su posición
+  // tampoco revele quién va arriba o abajo fuera del top 3.
+  const rest = ranked.filter((n) => !n._visible).sort((a, b) => a._index - b._index);
+  const nominees = [...top, ...rest].map(({ _index, _visible, ...n }) => n);
+
+  let myVotes = [];
   if (fingerprint) {
     const mine = await findVote(hashFingerprint(fingerprint));
-    if (mine) myVote = mine.nominee_id;
+    if (mine) myVotes = nomineeIdsOf(mine).filter((id) => NOMINEE_IDS.has(id));
   }
   return {
-    nominees: NOMINEES.map((n) => ({ ...n, votes: counts[n.key] })),
-    totalVotes: votes.length,
-    myVote,
+    nominees,
+    totalVotes,
+    totalVoters: submissions.length,
+    myVotes,
   };
 }
 
@@ -166,9 +208,17 @@ async function handleRequest(req, res) {
         return sendJson(res, 200, { data: await resultsPayload(fingerprint) });
       }
       if (body.action === 'castVote') {
-        const nomineeKey = String(args.nomineeKey || '');
-        if (!NOMINEE_IDS.has(nomineeKey)) return sendJson(res, 400, { error: 'Ese nominado no existe.' });
-        const result = await insertVote(hashFingerprint(fingerprint), nomineeKey);
+        const nomineeKeys = Array.isArray(args.nomineeKeys) ? args.nomineeKeys.map(String) : [];
+        if (nomineeKeys.length !== 3) {
+          return sendJson(res, 400, { error: 'Elige exactamente 3 nominados para votar.' });
+        }
+        if (new Set(nomineeKeys).size !== 3) {
+          return sendJson(res, 400, { error: 'No puedes repetir nominado: elige 3 distintos.' });
+        }
+        if (nomineeKeys.some((key) => !NOMINEE_IDS.has(key))) {
+          return sendJson(res, 400, { error: 'Ese nominado no existe.' });
+        }
+        const result = await insertVotes(hashFingerprint(fingerprint), nomineeKeys);
         return sendJson(res, 200, {
           data: { counted: !result.duplicate, state: await resultsPayload(fingerprint) },
         });
