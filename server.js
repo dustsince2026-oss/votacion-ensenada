@@ -13,7 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-// Logos reales de los 20 nominados en public/logos/<clave>.jpg.
+// Logos reales de los 21 nominados en public/logos/<clave>.jpg.
 const NOMINEES = [
   { key: "raudales-photo-sport", name: "Raudales Photo Sport", initials: "RP", color: "#a855f7", logo: "/logos/raudales-photo-sport.jpg" },
   { key: "only-dust", name: "Only Dust", initials: "OD", color: "#f97316", logo: "/logos/only-dust-original.jpg" },
@@ -35,6 +35,7 @@ const NOMINEES = [
   { key: "podio-media-mx", name: "Podio media mx", initials: "PM", color: "#f59e0b", logo: "/logos/podio-media-mx.jpg" },
   { key: "trote-ligero", name: "Trote ligero", initials: "TL", color: "#14b8a6", logo: "/logos/trote-ligero.jpg" },
   { key: "atzin-photghappy", name: "Atzin photghappy", initials: "AP", color: "#0284c7", logo: "/logos/atzin-photghappy.jpg" },
+  { key: "siguiendo-la-huella", name: "Siguiendo la Huella", initials: "SH", color: "#5b21b6", logo: "/logos/siguiendo-la-huella.jpg" },
 ];
 const NOMINEE_IDS = new Set(NOMINEES.map((n) => n.key));
 
