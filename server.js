@@ -2,7 +2,10 @@
 // Cada dispositivo elige su top 3: tres votos que valen igual, un solo envío.
 // Servidor único estilo OnlyClick: entrypoint server.js, sin dependencias.
 // En Vercel: preset Node. Votos en Supabase (tabla separada votacion_votos,
-// una fila por huella con nominee_ids de exactamente 3 nominados).
+// una fila por dispositivo con nominee_ids de exactamente 3 nominados).
+// Candado doble sin cuentas: huella estable del aparato y token guardado
+// en el dispositivo (localStorage/cookie); si coincide cualquiera de los
+// dos, el envío se rechaza como ya votado.
 // Sin variables de Supabase usa un archivo local (solo para pruebas locales;
 // en Vercel el disco es efímero, por eso en producción van las variables).
 const http = require('http');
@@ -40,6 +43,25 @@ function hashFingerprint(fp) {
   return crypto.createHash('sha256').update(SALT + ':' + String(fp)).digest('hex');
 }
 
+function hashDeviceToken(token) {
+  return crypto.createHash('sha256').update(SALT + ':token:' + String(token)).digest('hex');
+}
+
+const TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
+
+// Huella y/o token: basta uno válido. Lo que no cumpla formato se trata
+// como ausente; sin ninguno válido no se puede reconocer el dispositivo.
+function deviceIdentity(args) {
+  const fingerprint = typeof args.fingerprint === 'string' ? args.fingerprint : '';
+  const token = typeof args.deviceToken === 'string' ? args.deviceToken : '';
+  return {
+    fingerprintHash: fingerprint.length >= 16 && fingerprint.length <= 256
+      ? hashFingerprint(fingerprint)
+      : null,
+    tokenHash: TOKEN_PATTERN.test(token) ? hashDeviceToken(token) : null,
+  };
+}
+
 // ---------- Almacenamiento ----------
 async function sbFetch(pathname, options = {}) {
   const res = await fetch(SUPABASE_URL + '/rest/v1/' + pathname, {
@@ -65,10 +87,11 @@ function localWrite(votes) {
   fs.writeFileSync(LOCAL_FILE, JSON.stringify(votes, null, 2));
 }
 
-// Devuelve [{ nominee_ids, fingerprint_hash }]: una fila por dispositivo.
+// Devuelve [{ nominee_ids }]: una fila por dispositivo. Los hashes no
+// salen del servidor.
 async function listVotes() {
   if (USE_SUPABASE) {
-    const res = await sbFetch('votacion_votos?select=nominee_ids,fingerprint_hash');
+    const res = await sbFetch('votacion_votos?select=nominee_ids');
     if (!res.ok) throw new Error('Supabase list ' + res.status);
     return res.json();
   }
@@ -82,43 +105,64 @@ function nomineeIdsOf(row) {
   return row.nominee_id ? [row.nominee_id] : [];
 }
 
-async function findVote(fingerprintHash) {
+// Busca el voto de este dispositivo por huella O por token: si coincide
+// cualquiera de los dos, ya votó.
+async function findVote(identity) {
+  const { fingerprintHash, tokenHash } = identity;
+  if (!fingerprintHash && !tokenHash) return null;
   if (USE_SUPABASE) {
-    const res = await sbFetch(
-      'votacion_votos?select=nominee_ids&fingerprint_hash=eq.' + encodeURIComponent(fingerprintHash) + '&limit=1'
-    );
+    const conditions = [];
+    if (fingerprintHash) conditions.push('fingerprint_hash.eq.' + fingerprintHash);
+    if (tokenHash) conditions.push('token_hash.eq.' + tokenHash);
+    const filter = conditions.length === 1
+      ? conditions[0].replace('.eq.', '=eq.')
+      : 'or=(' + conditions.join(',') + ')';
+    const res = await sbFetch('votacion_votos?select=nominee_ids&' + filter + '&limit=1');
     if (!res.ok) throw new Error('Supabase find ' + res.status);
     const rows = await res.json();
     return rows[0] || null;
   }
-  return localRead().find((v) => v.fingerprint_hash === fingerprintHash) || null;
+  return localRead().find((v) =>
+    (fingerprintHash && v.fingerprint_hash === fingerprintHash) ||
+    (tokenHash && v.token_hash === tokenHash)
+  ) || null;
 }
 
-// Inserta los 3 votos en una sola fila; la huella única en la base garantiza
-// un solo envío por dispositivo, también ante envíos simultáneos.
-async function insertVotes(fingerprintHash, nomineeIds) {
+// Inserta los 3 votos en una sola fila. Primero se busca por huella o
+// token; los índices únicos de ambos hashes en la base garantizan un
+// solo envío por dispositivo también ante envíos simultáneos.
+async function insertVotes(identity, nomineeIds) {
+  const existing = await findVote(identity);
+  if (existing) return { duplicate: true, nominee_ids: nomineeIdsOf(existing) };
   if (USE_SUPABASE) {
     const res = await sbFetch('votacion_votos', {
       method: 'POST',
       headers: { Prefer: 'return=representation' },
-      body: JSON.stringify({ fingerprint_hash: fingerprintHash, nominee_ids: nomineeIds }),
+      body: JSON.stringify({
+        fingerprint_hash: identity.fingerprintHash,
+        token_hash: identity.tokenHash,
+        nominee_ids: nomineeIds,
+      }),
     });
     if (res.status === 409) {
-      const existing = await findVote(fingerprintHash);
-      return { duplicate: true, nominee_ids: nomineeIdsOf(existing) };
+      const raced = await findVote(identity);
+      return { duplicate: true, nominee_ids: nomineeIdsOf(raced) };
     }
     if (!res.ok) throw new Error('Supabase insert ' + res.status + ' ' + (await res.text()));
     return { duplicate: false, nominee_ids: nomineeIds };
   }
   const votes = localRead();
-  const existing = votes.find((v) => v.fingerprint_hash === fingerprintHash);
-  if (existing) return { duplicate: true, nominee_ids: nomineeIdsOf(existing) };
-  votes.push({ fingerprint_hash: fingerprintHash, nominee_ids: nomineeIds, created_at: new Date().toISOString() });
+  votes.push({
+    fingerprint_hash: identity.fingerprintHash,
+    token_hash: identity.tokenHash,
+    nominee_ids: nomineeIds,
+    created_at: new Date().toISOString(),
+  });
   localWrite(votes);
   return { duplicate: false, nominee_ids: nomineeIds };
 }
 
-async function resultsPayload(fingerprint) {
+async function resultsPayload(identity) {
   const submissions = await listVotes();
   const counts = {};
   for (const n of NOMINEES) counts[n.key] = 0;
@@ -155,8 +199,8 @@ async function resultsPayload(fingerprint) {
   const nominees = [...top, ...rest].map(({ _index, _visible, ...n }) => n);
 
   let myVotes = [];
-  if (fingerprint) {
-    const mine = await findVote(hashFingerprint(fingerprint));
+  if (identity && (identity.fingerprintHash || identity.tokenHash)) {
+    const mine = await findVote(identity);
     if (mine) myVotes = nomineeIdsOf(mine).filter((id) => NOMINEE_IDS.has(id));
   }
   return {
@@ -200,12 +244,12 @@ async function handleRequest(req, res) {
     if (pathname === '/actions' && req.method === 'POST') {
       const body = await readBody(req);
       const args = body.args || {};
-      const fingerprint = String(args.fingerprint || '');
-      if (fingerprint.length < 16 || fingerprint.length > 256) {
+      const identity = deviceIdentity(args);
+      if (!identity.fingerprintHash && !identity.tokenHash) {
         return sendJson(res, 400, { error: 'No se pudo reconocer tu teléfono. Intenta de nuevo.' });
       }
       if (body.action === 'getState') {
-        return sendJson(res, 200, { data: await resultsPayload(fingerprint) });
+        return sendJson(res, 200, { data: await resultsPayload(identity) });
       }
       if (body.action === 'castVote') {
         const nomineeKeys = Array.isArray(args.nomineeKeys) ? args.nomineeKeys.map(String) : [];
@@ -218,15 +262,19 @@ async function handleRequest(req, res) {
         if (nomineeKeys.some((key) => !NOMINEE_IDS.has(key))) {
           return sendJson(res, 400, { error: 'Ese nominado no existe.' });
         }
-        const result = await insertVotes(hashFingerprint(fingerprint), nomineeKeys);
+        const result = await insertVotes(identity, nomineeKeys);
         return sendJson(res, 200, {
-          data: { counted: !result.duplicate, state: await resultsPayload(fingerprint) },
+          data: { counted: !result.duplicate, state: await resultsPayload(identity) },
         });
       }
       return sendJson(res, 400, { error: 'Acción no válida.' });
     }
     if (pathname === '/api/results' && req.method === 'GET') {
-      return sendJson(res, 200, await resultsPayload(url.searchParams.get('fp') || ''));
+      const identity = deviceIdentity({
+        fingerprint: url.searchParams.get('fp') || '',
+        deviceToken: url.searchParams.get('token') || '',
+      });
+      return sendJson(res, 200, await resultsPayload(identity));
     }
     if (pathname.startsWith('/assets/') && req.method === 'GET') {
       const name = path.basename(pathname);
