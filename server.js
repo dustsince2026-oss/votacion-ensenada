@@ -13,23 +13,24 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
+// logo: null = aún sin logo confirmado; su tarjeta muestra iniciales.
 const NOMINEES = [
-  { key: "raudales-photo-sport", name: "Raudales Photo Sport", initials: "RP", color: "#a855f7" },
-  { key: "only-dust", name: "Only Dust", initials: "OD", color: "#f97316" },
-  { key: "fotoflash", name: "Fotoflash", initials: "FF", color: "#38bdf8" },
-  { key: "runwithsanchez", name: "Runwithsanchez", initials: "RW", color: "#2dd4bf" },
-  { key: "brand-onrun", name: "Brand.onrun", initials: "BO", color: "#f43f5e" },
-  { key: "cam-panthermx", name: "Cam Panther MX", initials: "CP", color: "#84cc16" },
-  { key: "west-run-photo", name: "West Run Photo", initials: "WR", color: "#e2e8f0" },
-  { key: "running-miguel", name: "Running Miguel", initials: "RM", color: "#60a5fa" },
-  { key: "click-and-run", name: "Click & Run", initials: "CR", color: "#ef4444" },
-  { key: "dark-matter-studios", name: "Dark Matter Studios", initials: "DM", color: "#8b5cf6" },
-  { key: "ensenada-run", name: "Ensenada.run", initials: "ER", color: "#22c55e" },
-  { key: "boltz-sports", name: "Boltz Sports", initials: "BS", color: "#facc15" },
-  { key: "rstudios", name: "RStudios", initials: "RS", color: "#d4a017" },
-  { key: "foto646", name: "Foto646", initials: "646", color: "#818cf8" },
-  { key: "ev-foto-y-video", name: "EV Foto y Video", initials: "EV", color: "#fb7185" },
-  { key: "metalens", name: "Metalens", initials: "ML", color: "#fb923c" },
+  { key: "raudales-photo-sport", name: "Raudales Photo Sport", initials: "RP", color: "#a855f7", logo: "/logos/raudales-photo-sport.jpg" },
+  { key: "only-dust", name: "Only Dust", initials: "OD", color: "#f97316", logo: "/logos/only-dust.jpg" },
+  { key: "fotoflash", name: "Fotoflash", initials: "FF", color: "#38bdf8", logo: "/logos/fotoflash.jpg" },
+  { key: "runwithsanchez", name: "Runwithsanchez", initials: "RW", color: "#2dd4bf", logo: null },
+  { key: "brand-onrun", name: "Brand.onrun", initials: "BO", color: "#f43f5e", logo: "/logos/brand-onrun.jpg" },
+  { key: "cam-panthermx", name: "Cam Panther MX", initials: "CP", color: "#84cc16", logo: "/logos/cam-panthermx.jpg" },
+  { key: "west-run-photo", name: "West Run Photo", initials: "WR", color: "#e2e8f0", logo: "/logos/west-run-photo.jpg" },
+  { key: "running-miguel", name: "Running Miguel", initials: "RM", color: "#60a5fa", logo: null },
+  { key: "click-and-run", name: "Click & Run", initials: "CR", color: "#ef4444", logo: "/logos/click-and-run.jpg" },
+  { key: "dark-matter-studios", name: "Dark Matter Studios", initials: "DM", color: "#8b5cf6", logo: "/logos/dark-matter-studios.jpg" },
+  { key: "ensenada-run", name: "Ensenada.run", initials: "ER", color: "#22c55e", logo: "/logos/ensenada-run.jpg" },
+  { key: "boltz-sports", name: "Boltz Sports", initials: "BS", color: "#facc15", logo: null },
+  { key: "rstudios", name: "RStudios", initials: "RS", color: "#d4a017", logo: "/logos/rstudios.jpg" },
+  { key: "foto646", name: "Foto646", initials: "646", color: "#818cf8", logo: "/logos/foto646.jpg" },
+  { key: "ev-foto-y-video", name: "EV Foto y Video", initials: "EV", color: "#fb7185", logo: "/logos/ev-foto-y-video.jpg" },
+  { key: "metalens", name: "Metalens", initials: "ML", color: "#fb923c", logo: "/logos/metalens.jpg" },
 ];
 const NOMINEE_IDS = new Set(NOMINEES.map((n) => n.key));
 
@@ -176,13 +177,14 @@ async function resultsPayload(identity) {
     }
   }
 
-  // Solo los lugares 1, 2 y 3 llevan votos/porcentaje. El ocultamiento se
-  // hace aquí: los conteos del resto nunca llegan a la página. Empates en
-  // un lugar del top 3 se muestran todos; sin votos no hay top 3.
+  // Solo los lugares 1 al 5 llevan votos/porcentaje (1-3 en verde, 4-5
+  // en rojo en la página). El ocultamiento se hace aquí: los conteos del
+  // 6to en adelante nunca llegan a la página. Empates en un lugar visible
+  // se muestran todos; sin votos no hay lugares visibles.
   const ranked = NOMINEES.map((n, index) => {
     const votes = counts[n.key];
     const rank = votes > 0 ? 1 + NOMINEES.filter((other) => counts[other.key] > votes).length : null;
-    const visible = rank !== null && rank <= 3;
+    const visible = rank !== null && rank <= 5;
     return {
       ...n,
       votes: visible ? votes : null,
@@ -194,7 +196,7 @@ async function resultsPayload(identity) {
   });
   const top = ranked.filter((n) => n._visible).sort((a, b) => a.rank - b.rank || a._index - b._index);
   // El resto conserva el orden original de nominados, para que su posición
-  // tampoco revele quién va arriba o abajo fuera del top 3.
+  // tampoco revele quién va arriba o abajo fuera del top 5.
   const rest = ranked.filter((n) => !n._visible).sort((a, b) => a._index - b._index);
   const nominees = [...top, ...rest].map(({ _index, _visible, ...n }) => n);
 
@@ -275,6 +277,14 @@ async function handleRequest(req, res) {
         deviceToken: url.searchParams.get('token') || '',
       });
       return sendJson(res, 200, await resultsPayload(identity));
+    }
+    if (pathname.startsWith('/logos/') && req.method === 'GET') {
+      const name = path.basename(pathname);
+      const full = path.join(__dirname, 'public', 'logos', name);
+      if (name.endsWith('.jpg') && fs.existsSync(full)) {
+        res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' });
+        return res.end(fs.readFileSync(full));
+      }
     }
     if (pathname.startsWith('/assets/') && req.method === 'GET') {
       const name = path.basename(pathname);
