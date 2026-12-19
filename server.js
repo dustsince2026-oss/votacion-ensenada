@@ -16,7 +16,7 @@ const crypto = require('crypto');
 // Logos reales de los 20 nominados en public/logos/<clave>.jpg.
 const NOMINEES = [
   { key: "raudales-photo-sport", name: "Raudales Photo Sport", initials: "RP", color: "#a855f7", logo: "/logos/raudales-photo-sport.jpg" },
-  { key: "only-dust", name: "Only Dust", initials: "OD", color: "#f97316", logo: "/logos/only-dust-viejito.jpg" },
+  { key: "only-dust", name: "Only Dust", initials: "OD", color: "#f97316", logo: "/logos/only-dust-original.jpg" },
   { key: "fotoflash", name: "Fotoflash", initials: "FF", color: "#38bdf8", logo: "/logos/fotoflash.jpg" },
   { key: "runwithsanchez", name: "Runwithsanchez", initials: "RW", color: "#2dd4bf", logo: "/logos/runwithsanchez.jpg" },
   { key: "brand-onrun", name: "Brand.onrun", initials: "BO", color: "#f43f5e", logo: "/logos/brand-onrun.jpg" },
