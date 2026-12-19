@@ -13,7 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-// logo: null = aún sin logo confirmado; su tarjeta muestra iniciales.
+// Logos reales de los 20 nominados en public/logos/<clave>.jpg.
 const NOMINEES = [
   { key: "raudales-photo-sport", name: "Raudales Photo Sport", initials: "RP", color: "#a855f7", logo: "/logos/raudales-photo-sport.jpg" },
   { key: "only-dust", name: "Only Dust", initials: "OD", color: "#f97316", logo: "/logos/only-dust.jpg" },
@@ -22,7 +22,7 @@ const NOMINEES = [
   { key: "brand-onrun", name: "Brand.onrun", initials: "BO", color: "#f43f5e", logo: "/logos/brand-onrun.jpg" },
   { key: "cam-panthermx", name: "Cam Panther MX", initials: "CP", color: "#84cc16", logo: "/logos/cam-panthermx.jpg" },
   { key: "west-run-photo", name: "West Run Photo", initials: "WR", color: "#e2e8f0", logo: "/logos/west-run-photo.jpg" },
-  { key: "running-miguel", name: "Running Miguel", initials: "RM", color: "#60a5fa", logo: null },
+  { key: "running-miguel", name: "Running Miguel", initials: "RM", color: "#60a5fa", logo: "/logos/running-miguel.jpg" },
   { key: "click-and-run", name: "Click & Run", initials: "CR", color: "#ef4444", logo: "/logos/click-and-run.jpg" },
   { key: "dark-matter-studios", name: "Dark Matter Studios", initials: "DM", color: "#8b5cf6", logo: "/logos/dark-matter-studios.jpg" },
   { key: "ensenada-run", name: "Ensenada.run", initials: "ER", color: "#22c55e", logo: "/logos/ensenada-run.jpg" },
