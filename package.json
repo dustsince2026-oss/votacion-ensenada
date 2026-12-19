@@ -1,0 +1,1 @@
+{"description":"Votación Fotógrafos Deportivos de Ensenada — un voto por teléfono, sin cuentas.","engines":{"node":">=18"},"main":"server.js","name":"votacion-ensenada","private":true,"scripts":{"start":"node server.js","test":"node test/votacion.test.js"},"version":"1.0.0"}
