@@ -13,7 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-// Logos reales de los 21 nominados en public/logos/<clave>.jpg.
+// Logos reales de los 20 nominados en public/logos/<clave>.jpg.
 const NOMINEES = [
   { key: "raudales-photo-sport", name: "Raudales Photo Sport", initials: "RP", color: "#a855f7", logo: "/logos/raudales-photo-sport.jpg" },
   { key: "only-dust", name: "Only Dust", initials: "OD", color: "#f97316", logo: "/logos/only-dust-original.jpg" },
@@ -26,7 +26,7 @@ const NOMINEES = [
   { key: "click-and-run", name: "Click & Run", initials: "CR", color: "#ef4444", logo: "/logos/click-and-run.jpg" },
   { key: "dark-matter-studios", name: "Dark Matter Studios", initials: "DM", color: "#8b5cf6", logo: "/logos/dark-matter-studios.jpg" },
   { key: "ensenada-run", name: "Ensenada.run", initials: "ER", color: "#22c55e", logo: "/logos/ensenada-run.jpg" },
-  { key: "boltz-sports", name: "Boltz Sports", initials: "BS", color: "#facc15", logo: "/logos/boltz-sports.jpg" },
+
   { key: "rstudios", name: "RStudios", initials: "RS", color: "#d4a017", logo: "/logos/rstudios.jpg" },
   { key: "foto646", name: "Foto646", initials: "646", color: "#818cf8", logo: "/logos/foto646.jpg" },
   { key: "ev-foto-y-video", name: "EV Foto y Video", initials: "EV", color: "#fb7185", logo: "/logos/ev-foto-y-video.jpg" },
