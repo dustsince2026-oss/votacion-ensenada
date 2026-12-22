@@ -322,22 +322,3 @@ if (require.main === module) {
 
 module.exports = handleRequest;
 module.exports.NOMINEES = NOMINEES;
-
-
-// PAUSA TEMPORAL (2026-12-22) por sospecha de trampa: se rechazan nuevos votos
-// en el servidor. Los votos existentes NO se borran ni se modifican.
-// Para reanudar, elimina este bloque.
-handleVote = async (req, res) => sendJson(res, 403, { ok: false, error: 'Votación pausada temporalmente' });
-
-// Corrección de la pausa: el voto entra por POST /actions (castVote) e insertVotes.
-// Se bloquea la inserción y la API responde 403; no se borra ningún voto existente.
-const _sendJsonOriginalPausa = sendJson;
-let _rechazosPausa = 0;
-insertVotes = async () => { _rechazosPausa += 1; throw new Error('Votación pausada temporalmente'); };
-sendJson = (res, status, obj) => {
-  if (status === 500 && _rechazosPausa > 0) {
-    _rechazosPausa -= 1;
-    return _sendJsonOriginalPausa(res, 403, { ok: false, error: 'Votación pausada temporalmente' });
-  }
-  return _sendJsonOriginalPausa(res, status, obj);
-};
