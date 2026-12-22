@@ -322,3 +322,9 @@ if (require.main === module) {
 
 module.exports = handleRequest;
 module.exports.NOMINEES = NOMINEES;
+
+
+// PAUSA TEMPORAL (2026-12-22) por sospecha de trampa: se rechazan nuevos votos
+// en el servidor. Los votos existentes NO se borran ni se modifican.
+// Para reanudar, elimina este bloque.
+handleVote = async (req, res) => sendJson(res, 403, { ok: false, error: 'Votación pausada temporalmente' });
