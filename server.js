@@ -249,7 +249,7 @@ async function handleRequest(req, res) {
       const body = await readBody(req);
       const args = body.args || {};
       const identity = deviceIdentity(args);
-      if (!identity.tokenHash) {
+      if (body.action === 'castVote' && !identity.tokenHash) { // token solo al votar; getState sin token = visitante nuevo
         return sendJson(res, 400, { error: 'No se pudo reconocer tu teléfono. Intenta de nuevo.' });
       }
       if (body.action === 'getState') {
