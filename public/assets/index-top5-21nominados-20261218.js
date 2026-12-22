@@ -20,7 +20,7 @@ root.innerHTML = `
       <div class="header-inner">
         <span class="badge">Votación abierta</span>
         <h1>Fotógrafo deportivo <span class="gold">de Ensenada</span></h1>
-        <p class="intro">Elige tu <strong>top 3</strong> entre los 21 nominados. Cada voto vale igual y solo se permite un envío por dispositivo, sin cuentas ni contraseñas.</p>
+        <p class="intro">Elige tu <strong>top 3</strong> entre los 20 nominados. Cada voto vale igual y solo se permite un envío por dispositivo, sin cuentas ni contraseñas.</p>
         <p class="total-pill" id="total-pill" hidden><span class="trophy" aria-hidden="true">🏆</span><span id="total-text"></span></p>
       </div>
     </header>
