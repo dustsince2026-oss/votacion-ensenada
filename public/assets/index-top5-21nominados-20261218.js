@@ -1,7 +1,7 @@
 // Votación Fotógrafos de Ensenada — top 3 por dispositivo.
-// Tres votos que valen igual, un solo envío por dispositivo: huella
-// estable del aparato + token guardado en el dispositivo (localStorage
-// y cookie). Si coincide cualquiera de los dos, ya votó.
+// Tres votos que valen igual, un solo envío por navegador: SOLO el token
+// único guardado en el navegador (localStorage y cookie). La huella/
+// fingerprint NO bloquea: el servidor la ignora.
 
 const root = document.querySelector('[data-generated-space-root]');
 
@@ -379,7 +379,7 @@ async function loadState() {
   render();
   try {
     if (!fingerprint) fingerprint = await deviceFingerprint();
-    if (!deviceToken) deviceToken = readDeviceToken();
+    if (!deviceToken) deviceToken = ensureDeviceToken(); // token único guardado en este navegador desde la primera visita
     state = await postAction('getState', { fingerprint, deviceToken: deviceToken || undefined });
     if (alreadyVoted()) selected = new Set(state.myVotes);
   } catch {
