@@ -3,9 +3,9 @@
 // Servidor único estilo OnlyClick: entrypoint server.js, sin dependencias.
 // En Vercel: preset Node. Votos en Supabase (tabla separada votacion_votos,
 // una fila por dispositivo con nominee_ids de exactamente 3 nominados).
-// Candado doble sin cuentas: huella estable del aparato y token guardado
-// en el dispositivo (localStorage/cookie); si coincide cualquiera de los
-// dos, el envío se rechaza como ya votado.
+// Candado sin cuentas SOLO por token único guardado en cada navegador
+// en el dispositivo (localStorage/cookie). La huella/fingerprint NO se usa:
+// dos personas con el mismo modelo dan la misma huella y se bloquearían sin votar.
 // Sin variables de Supabase usa un archivo local (solo para pruebas locales;
 // en Vercel el disco es efímero, por eso en producción van las variables).
 const http = require('http');
@@ -45,9 +45,6 @@ const USE_SUPABASE = Boolean(SUPABASE_URL && SUPABASE_KEY);
 const LOCAL_FILE = process.env.VOTES_FILE || path.join(__dirname, 'data-votes.json');
 const SALT = process.env.FINGERPRINT_SALT || 'votacion-ensenada';
 
-function hashFingerprint(fp) {
-  return crypto.createHash('sha256').update(SALT + ':' + String(fp)).digest('hex');
-}
 
 function hashDeviceToken(token) {
   return crypto.createHash('sha256').update(SALT + ':token:' + String(token)).digest('hex');
@@ -55,15 +52,15 @@ function hashDeviceToken(token) {
 
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
 
-// Huella y/o token: basta uno válido. Lo que no cumpla formato se trata
-// como ausente; sin ninguno válido no se puede reconocer el dispositivo.
+// Solo el token único del navegador identifica el voto. Un token con
+// formato inválido se trata como ausente y no puede votar ni reconocerse.
 function deviceIdentity(args) {
-  const fingerprint = typeof args.fingerprint === 'string' ? args.fingerprint : '';
+  // args.fingerprint se ignora a propósito: la huella NO bloquea (ver arriba).
   const token = typeof args.deviceToken === 'string' ? args.deviceToken : '';
   return {
-    fingerprintHash: fingerprint.length >= 16 && fingerprint.length <= 256
-      ? hashFingerprint(fingerprint)
-      : null,
+    fingerprintHash: null, // siempre null: no se busca ni se guarda huella
+      
+
     tokenHash: TOKEN_PATTERN.test(token) ? hashDeviceToken(token) : null,
   };
 }
@@ -111,14 +108,14 @@ function nomineeIdsOf(row) {
   return row.nominee_id ? [row.nominee_id] : [];
 }
 
-// Busca el voto de este dispositivo por huella O por token: si coincide
-// cualquiera de los dos, ya votó.
+// Busca el voto de este navegador SOLO por su token único: si coincide,
+// ya votó. La huella nunca se consulta.
 async function findVote(identity) {
-  const { fingerprintHash, tokenHash } = identity;
-  if (!fingerprintHash && !tokenHash) return null;
+  const { tokenHash } = identity;
+  if (!tokenHash) return null;
   if (USE_SUPABASE) {
     const conditions = [];
-    if (fingerprintHash) conditions.push('fingerprint_hash.eq.' + fingerprintHash);
+    
     if (tokenHash) conditions.push('token_hash.eq.' + tokenHash);
     const filter = conditions.length === 1
       ? conditions[0].replace('.eq.', '=eq.')
@@ -129,14 +126,14 @@ async function findVote(identity) {
     return rows[0] || null;
   }
   return localRead().find((v) =>
-    (fingerprintHash && v.fingerprint_hash === fingerprintHash) ||
+    
     (tokenHash && v.token_hash === tokenHash)
   ) || null;
 }
 
-// Inserta los 3 votos en una sola fila. Primero se busca por huella o
-// token; los índices únicos de ambos hashes en la base garantizan un
-// solo envío por dispositivo también ante envíos simultáneos.
+// Inserta los 3 votos en una sola fila. Primero se busca SOLO por token;
+// el índice único de token_hash en la base garantiza un
+// solo envío por navegador también ante envíos simultáneos. Los votos
 async function insertVotes(identity, nomineeIds) {
   const existing = await findVote(identity);
   if (existing) return { duplicate: true, nominee_ids: nomineeIdsOf(existing) };
@@ -145,7 +142,7 @@ async function insertVotes(identity, nomineeIds) {
       method: 'POST',
       headers: { Prefer: 'return=representation' },
       body: JSON.stringify({
-        fingerprint_hash: identity.fingerprintHash,
+        fingerprint_hash: null, // la huella no se guarda ni bloquea; null no choca con el índice único
         token_hash: identity.tokenHash,
         nominee_ids: nomineeIds,
       }),
@@ -159,7 +156,7 @@ async function insertVotes(identity, nomineeIds) {
   }
   const votes = localRead();
   votes.push({
-    fingerprint_hash: identity.fingerprintHash,
+    fingerprint_hash: null, // la huella no se guarda ni bloquea; null no choca con el índice único
     token_hash: identity.tokenHash,
     nominee_ids: nomineeIds,
     created_at: new Date().toISOString(),
@@ -252,7 +249,7 @@ async function handleRequest(req, res) {
       const body = await readBody(req);
       const args = body.args || {};
       const identity = deviceIdentity(args);
-      if (!identity.fingerprintHash && !identity.tokenHash) {
+      if (!identity.tokenHash) {
         return sendJson(res, 400, { error: 'No se pudo reconocer tu teléfono. Intenta de nuevo.' });
       }
       if (body.action === 'getState') {
