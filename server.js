@@ -266,7 +266,7 @@ async function handleRequest(req, res) {
         if (nomineeKeys.some((key) => !NOMINEE_IDS.has(key))) {
           return sendJson(res, 400, { error: 'Ese nominado no existe.' });
         }
-        const whatsapp = normalizeWhatsapp(args.whatsapp); if (!whatsapp) return sendJson(res, 400, { ok: false, error: 'Escribe tu WhatsApp a 10 dígitos para votar. Solo se permite un voto por número.' }); const antiBotError = await antiBotCheck(req, args); if (antiBotError) return sendJson(res, 400, { ok: false, error: antiBotError }); const result = await insertVotes(identity, nomineeKeys, hashWhatsapp(whatsapp)); if (result.duplicateWhatsapp) return sendJson(res, 400, { ok: false, error: 'Ese número de WhatsApp ya votó. Solo se permite un voto por número.' });
+        const existingVote = await findVote(identity); if (existingVote) return sendJson(res, 200, { ok: true, counted: false, alreadyVoted: true, state: await resultsPayload(identity) }); const whatsapp = normalizeWhatsapp(args.whatsapp); if (!whatsapp) return sendJson(res, 400, { ok: false, error: 'Escribe tu WhatsApp a 10 dígitos para votar. Solo se permite un voto por número.' }); const antiBotError = await antiBotCheck(req, args); if (antiBotError) return sendJson(res, 400, { ok: false, error: antiBotError }); const result = await insertVotes(identity, nomineeKeys, hashWhatsapp(whatsapp)); if (result.duplicateWhatsapp) return sendJson(res, 400, { ok: false, error: 'Ese número de WhatsApp ya votó. Solo se permite un voto por número.' });
         return sendJson(res, 200, {
           data: { counted: !result.duplicate, state: await resultsPayload(identity) },
         });
