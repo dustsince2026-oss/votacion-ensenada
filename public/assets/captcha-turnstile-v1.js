@@ -1,7 +1,7 @@
 // Cloudflare Turnstile (Managed) para la votación pública.
 // La sitekey es pública; la llave secreta vive solo en Vercel (TURNSTILE_SECRET_KEY).
 (function () {
-  var SITE_KEY = '0x4AAAAAAEaJm2x9kLpQ4wZt';
+  var SITE_KEY = '0x4AAAAAAG9V6PtxQb4PDQ4T';
   var token = '';
   var widgetId = null;
   var box = null;
