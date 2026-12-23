@@ -262,7 +262,7 @@ function render() {
     const classes = ['card', isSelected ? 'selected' : '', isMine ? 'mine' : ''].join(' ').trim();
     html += `<li class="${classes}">`;
     if (nominee.rank !== null && nominee.rank !== undefined) {
-      // Lugares 1-3 en verde (reconocimiento); 4-5 en rojo (cerca, fuera).
+      // Lugares 1-3 en verde (reconocimiento); 4-10 en rojo.
       const rankClass = nominee.rank <= 3 ? 'top' : 'near';
       html += `<span class="rank ${rankClass}" aria-label="Lugar ${nominee.rank}">#${nominee.rank}</span>`;
     }
@@ -279,7 +279,7 @@ function render() {
       const resultClass = nominee.rank <= 3 ? 'top' : 'near';
       html += `<div class="result ${resultClass}"><div class="result-line">${nominee.votes.toLocaleString('es-MX')} ${nominee.votes === 1 ? 'voto' : 'votos'} · ${formatPercent(nominee.percent)}</div><div class="bar" aria-hidden="true"><span style="width:${width}%"></span></div></div>`;
     } else if (state.totalVotes > 0) {
-      html += '<div class="result outside">Por el momento fuera del top 5</div>';
+      html += '<div class="result outside">Fuera del top 10</div>';
     } else {
       html += '<div class="result outside">Esperando los primeros votos</div>';
     }
