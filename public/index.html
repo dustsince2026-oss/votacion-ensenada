@@ -7,10 +7,37 @@
     <link rel="icon" href="data:," />
     <title>Votación Fotógrafos de Ensenada</title>
     <link rel="stylesheet" href="./assets/index-top5-21nominados-20261218.css">
+    <style>[data-generated-space-root]{pointer-events:none!important;opacity:.55;user-select:none}</style>
     <script src="./assets/captcha-turnstile-v1.js?v=2"></script>
     <script type="module" src="./assets/index-top5-21nominados-20261218.js?v=20261223-2"></script>
   </head>
-  <body><div style="background:#b91c1c;color:#fff;text-align:center;padding:14px 16px;font-weight:700;font-size:18px;position:sticky;top:0;z-index:9999">⏸ Votación pausada temporalmente</div>
+  <body><div style="background:#b91c1c;color:#fff;text-align:center;padding:14px 16px;font-weight:700;font-size:18px;position:sticky;top:0;z-index:9999">⏸ Votación pausada temporalmente<br><span style="font-weight:600;font-size:15px">No se pueden seleccionar nominados ni enviar votos mientras verificamos resultados.</span></div>
     <div data-generated-space-root=""></div>
+    <script>
+    (function(){
+      var root=document.querySelector('[data-generated-space-root]');
+      function lock(){
+        root.querySelectorAll('button,input,select,textarea,a').forEach(function(el){
+          if('disabled' in el) el.disabled=true;
+          el.setAttribute('aria-disabled','true');
+          el.setAttribute('tabindex','-1');
+        });
+      }
+      ['click','change','submit','keydown'].forEach(function(t){
+        root.addEventListener(t,function(e){e.preventDefault();e.stopPropagation();},true);
+      });
+      new MutationObserver(lock).observe(root,{childList:true,subtree:true});
+      lock();
+      var origFetch=window.fetch;
+      window.fetch=function(input,init){
+        var url=typeof input==='string'?input:(input&&input.url)||'';
+        var body=(init&&init.body)||'';
+        if(url.indexOf('/actions')!==-1&&String(body).indexOf('castVote')!==-1){
+          return Promise.resolve(new Response(JSON.stringify({ok:false,error:'Votación pausada temporalmente'}),{status:403,headers:{'Content-Type':'application/json'}}));
+        }
+        return origFetch.apply(this,arguments);
+      };
+    })();
+    </script>
   </body>
 </html>
