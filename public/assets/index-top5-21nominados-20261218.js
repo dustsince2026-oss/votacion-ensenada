@@ -367,7 +367,7 @@ function renderModal() {
 }
 
 function toggleSelection(key) {
-  if (alreadyVoted() || submitting) return;
+  if (!state || alreadyVoted() || submitting) return;
   if (selected.has(key)) selected.delete(key);
   else if (selected.size < 3) selected.add(key);
   notice = '';
@@ -389,7 +389,7 @@ async function loadState() {
 }
 
 async function sendVote() {
-  if (submitting || selected.size !== 3) return; let waDigits = String(whatsapp || '').replace(/\D/g, ''); if (waDigits.length === 13 && waDigits.startsWith('521')) waDigits = waDigits.slice(3); else if (waDigits.length === 12 && waDigits.startsWith('52')) waDigits = waDigits.slice(2); if (!/^[2-9]\d{9}$/.test(waDigits)) { whatsappError = 'Escribe tu WhatsApp a 10 dígitos para votar. Solo se permite un voto por número.'; renderModal(); return; } whatsappError = '';
+  if (submitting || selected.size !== 3) return; if (!state || alreadyVoted()) { confirming = false; notice = 'Ya votaste desde este navegador. Tu voto ya está registrado.'; render(); return; } let waDigits = String(whatsapp || '').replace(/\D/g, ''); if (waDigits.length === 13 && waDigits.startsWith('521')) waDigits = waDigits.slice(3); else if (waDigits.length === 12 && waDigits.startsWith('52')) waDigits = waDigits.slice(2); if (!/^[2-9]\d{9}$/.test(waDigits)) { whatsappError = 'Escribe tu WhatsApp a 10 dígitos para votar. Solo se permite un voto por número.'; renderModal(); return; } whatsappError = '';
   submitting = true;
   renderModal();
   renderSelectionBar();
