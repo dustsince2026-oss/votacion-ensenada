@@ -12,7 +12,7 @@ let selected = new Set();
 let notice = '';
 let loadError = false;
 let submitting = false;
-let confirming = false;
+let confirming = false; let whatsapp = ''; let whatsappError = '';
 
 root.innerHTML = `
   <div class="page">
@@ -20,7 +20,7 @@ root.innerHTML = `
       <div class="header-inner">
         <span class="badge">Votación abierta</span>
         <h1>Fotógrafo deportivo <span class="gold">de Ensenada</span></h1>
-        <p class="intro">Elige tu <strong>top 3</strong> entre los 20 nominados. Cada voto vale igual y solo se permite un envío por dispositivo, sin cuentas ni contraseñas.</p>
+        <p class="intro">Elige tu <strong>top 3</strong> entre los 20 nominados. Cada voto vale igual y solo se permite un voto por número de WhatsApp, sin cuentas ni contraseñas.</p>
         <p class="total-pill" id="total-pill" hidden><span class="trophy" aria-hidden="true">🏆</span><span id="total-text"></span></p>
       </div>
     </header>
@@ -339,7 +339,7 @@ function renderModal() {
     <div class="modal-backdrop" id="modal-backdrop">
       <div class="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
         <h2 id="confirm-title">¿Votar por tu top 3?</h2>
-        <p>Cada uno recibe un voto y valen igual. Solo puedes enviar una vez desde este dispositivo.</p>
+        <p>Cada uno recibe un voto y valen igual. Solo se permite un voto por número de WhatsApp.</p><label for="whatsapp-input" style="display:block;margin:12px 0 6px;font-weight:600">Tu WhatsApp (10 dígitos)</label><input id="whatsapp-input" type="tel" inputmode="numeric" autocomplete="tel" placeholder="646 123 4567" value="${escapeHtml(whatsapp)}" style="width:100%;box-sizing:border-box;padding:12px;border:1px solid #ccc;border-radius:10px;font-size:16px">${whatsappError ? `<p id="whatsapp-error" style="color:#c0392b;margin:8px 0 0">${escapeHtml(whatsappError)}</p>` : ''}
         <ul>
           ${chosen.map((n) => `<li>${n.logo
             ? `<img class="mini-avatar logo" src="${escapeHtml(n.logo)}" alt="" style="border-color:${escapeHtml(n.color)}" />`
@@ -362,8 +362,8 @@ function renderModal() {
       renderModal();
     }
   });
-  document.getElementById('send-vote')?.addEventListener('click', sendVote);
-  document.getElementById('send-vote')?.focus();
+  const whatsappInput = document.getElementById('whatsapp-input'); whatsappInput?.addEventListener('input', () => { whatsapp = whatsappInput.value; whatsappError = ''; const errEl = document.getElementById('whatsapp-error'); if (errEl) errEl.remove(); }); document.getElementById('send-vote')?.addEventListener('click', sendVote);
+  document.getElementById('whatsapp-input')?.focus();
 }
 
 function toggleSelection(key) {
@@ -389,7 +389,7 @@ async function loadState() {
 }
 
 async function sendVote() {
-  if (submitting || selected.size !== 3) return;
+  if (submitting || selected.size !== 3) return; let waDigits = String(whatsapp || '').replace(/\D/g, ''); if (waDigits.length === 13 && waDigits.startsWith('521')) waDigits = waDigits.slice(3); else if (waDigits.length === 12 && waDigits.startsWith('52')) waDigits = waDigits.slice(2); if (!/^[2-9]\d{9}$/.test(waDigits)) { whatsappError = 'Escribe tu WhatsApp a 10 dígitos para votar. Solo se permite un voto por número.'; renderModal(); return; } whatsappError = '';
   submitting = true;
   renderModal();
   renderSelectionBar();
@@ -401,7 +401,7 @@ async function sendVote() {
     const result = await postAction('castVote', {
       fingerprint,
       deviceToken,
-      nomineeKeys: [...selected],
+      nomineeKeys: [...selected], whatsapp: waDigits,
     });
     state = result.state;
     confirming = false;
@@ -416,7 +416,7 @@ async function sendVote() {
     selected = new Set(state.myVotes || []);
   } catch (error) {
     confirming = false;
-    notice = error.message || 'No se pudo registrar tu voto. Revisa tu conexión e inténtalo otra vez.';
+    if (error.message && error.message.includes('WhatsApp')) { confirming = true; whatsappError = error.message; notice = ''; } else { notice = error.message || 'No se pudo registrar tu voto. Revisa tu conexión e inténtalo otra vez.'; }
   } finally {
     submitting = false;
     render();
