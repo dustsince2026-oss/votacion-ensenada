@@ -94,9 +94,9 @@ function localWrite(votes) {
 // salen del servidor.
 async function listVotes() {
   if (USE_SUPABASE) {
-    const res = await sbFetch('votacion_votos?select=nominee_ids');
+    const all = []; for (let offset = 0; ; offset += 1000) { const res = await sbFetch('votacion_votos?select=nominee_ids&order=id.asc&limit=1000&offset=' + offset);
     if (!res.ok) throw new Error('Supabase list ' + res.status);
-    return res.json();
+    const page = await res.json(); all.push(...page); if (page.length < 1000) break; } return all;
   }
   return localRead();
 }
