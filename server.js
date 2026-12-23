@@ -266,7 +266,7 @@ async function handleRequest(req, res) {
         if (nomineeKeys.some((key) => !NOMINEE_IDS.has(key))) {
           return sendJson(res, 400, { error: 'Ese nominado no existe.' });
         }
-        const result = await insertVotes(identity, nomineeKeys);
+        const antiBotError = await antiBotCheck(req, args); if (antiBotError) return sendJson(res, 400, { ok: false, error: antiBotError }); const result = await insertVotes(identity, nomineeKeys);
         return sendJson(res, 200, {
           data: { counted: !result.duplicate, state: await resultsPayload(identity) },
         });
@@ -319,3 +319,50 @@ if (require.main === module) {
 
 module.exports = handleRequest;
 module.exports.NOMINEES = NOMINEES;
+
+// ---------- Anti-bots: Turnstile + límite por minuto ----------
+// Límite generoso por IP (redes compartidas de un evento no se bloquean):
+// máximo 10 intentos de voto por minuto desde la misma IP.
+const VOTE_RATE_LIMIT = 10;
+const VOTE_RATE_WINDOW_MS = 60000;
+const voteAttemptsByIp = new Map();
+function clientIp(req) {
+  const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return fwd || req.headers['x-real-ip'] || (req.socket && req.socket.remoteAddress) || 'unknown';
+}
+function voteRateLimited(req) {
+  const now = Date.now();
+  const ip = clientIp(req);
+  const recent = (voteAttemptsByIp.get(ip) || []).filter((t) => now - t < VOTE_RATE_WINDOW_MS);
+  recent.push(now);
+  voteAttemptsByIp.set(ip, recent);
+  if (voteAttemptsByIp.size > 5000) {
+    for (const [k, v] of voteAttemptsByIp) if (!v.length || now - v[v.length - 1] >= VOTE_RATE_WINDOW_MS) voteAttemptsByIp.delete(k);
+  }
+  return recent.length > VOTE_RATE_LIMIT;
+}
+async function verifyTurnstile(req, token) {
+  const secret = process.env.TURNSTILE_SECRET_KEY;
+  if (!secret) { console.error('TURNSTILE_SECRET_KEY no configurada; se permite votar'); return true; }
+  if (!token || typeof token !== 'string') return false;
+  try {
+    const body = new URLSearchParams({ secret, response: token, remoteip: clientIp(req) });
+    const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body, signal: AbortSignal.timeout(5000) });
+    const data = await r.json();
+    if (data && data.success) return true;
+    const codes = (data && data['error-codes']) || [];
+    if (codes.includes('invalid-input-secret') || codes.includes('missing-input-secret')) {
+      console.error('Turnstile mal configurado en el servidor; se permite votar', codes);
+      return true;
+    }
+    return false;
+  } catch (e) {
+    console.error('No se pudo verificar Turnstile; se permite votar', e && e.message);
+    return true;
+  }
+}
+async function antiBotCheck(req, args) {
+  if (voteRateLimited(req)) return 'Demasiados intentos de voto. Espera un minuto e inténtalo de nuevo.';
+  if (!(await verifyTurnstile(req, args && args.captchaToken))) return 'Completa la verificación anti-bots y vuelve a tocar Confirmar mi top 3.';
+  return '';
+}
