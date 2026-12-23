@@ -47,7 +47,7 @@ const SALT = process.env.FINGERPRINT_SALT || 'votacion-ensenada';
 
 
 function hashDeviceToken(token) {
-  return crypto.createHash('sha256').update(SALT + ':token:' + String(token)).digest('hex');
+  return crypto.createHash('sha256').update(SALT + ':token:' + String(token)).digest('hex'); } function normalizeWhatsapp(v) { let d = String(v || '').replace(/\D/g, ''); if (d.length === 13 && d.startsWith('521')) d = d.slice(3); else if (d.length === 12 && d.startsWith('52')) d = d.slice(2); return /^[2-9]\d{9}$/.test(d) ? d : ''; } function hashWhatsapp(d) { return 'wa:' + crypto.createHash('sha256').update(SALT + ':wa:' + d).digest('hex'); } async function findVoteByWhatsapp(h) { if (!h) return null; if (USE_SUPABASE) { const res = await sbFetch('votacion_votos?select=nominee_ids&fingerprint_hash=eq.' + encodeURIComponent(h) + '&limit=1'); if (!res.ok) throw new Error('Supabase GET failed: ' + res.status); const rows = await res.json(); return rows && rows[0] ? rows[0] : null; } return localRead().find((v) => v.fingerprint_hash === h) || null; } function unusedWhatsappAnchor() {
 }
 
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
@@ -134,21 +134,21 @@ async function findVote(identity) {
 // Inserta los 3 votos en una sola fila. Primero se busca SOLO por token;
 // el índice único de token_hash en la base garantiza un
 // solo envío por navegador también ante envíos simultáneos. Los votos
-async function insertVotes(identity, nomineeIds) {
+async function insertVotes(identity, nomineeIds, whatsappHash) {
   const existing = await findVote(identity);
-  if (existing) return { duplicate: true, nominee_ids: nomineeIdsOf(existing) };
+  if (existing) return { duplicate: true, nominee_ids: nomineeIdsOf(existing) }; const waExisting = await findVoteByWhatsapp(whatsappHash); if (waExisting) return { duplicate: true, duplicateWhatsapp: true, nominee_ids: [] };
   if (USE_SUPABASE) {
     const res = await sbFetch('votacion_votos', {
       method: 'POST',
       headers: { Prefer: 'return=representation' },
       body: JSON.stringify({
-        fingerprint_hash: null, // la huella no se guarda ni bloquea; null no choca con el índice único
+        fingerprint_hash: whatsappHash || null, // la huella no se guarda ni bloquea; null no choca con el índice único
         token_hash: identity.tokenHash,
         nominee_ids: nomineeIds,
       }),
     });
     if (res.status === 409) {
-      const raced = await findVote(identity);
+      const waRaced = await findVoteByWhatsapp(whatsappHash); if (waRaced) return { duplicate: true, duplicateWhatsapp: true, nominee_ids: [] }; const raced = await findVote(identity);
       return { duplicate: true, nominee_ids: nomineeIdsOf(raced) };
     }
     if (!res.ok) throw new Error('Supabase insert ' + res.status + ' ' + (await res.text()));
@@ -156,7 +156,7 @@ async function insertVotes(identity, nomineeIds) {
   }
   const votes = localRead();
   votes.push({
-    fingerprint_hash: null, // la huella no se guarda ni bloquea; null no choca con el índice único
+    fingerprint_hash: whatsappHash || null, // la huella no se guarda ni bloquea; null no choca con el índice único
     token_hash: identity.tokenHash,
     nominee_ids: nomineeIds,
     created_at: new Date().toISOString(),
@@ -266,7 +266,7 @@ async function handleRequest(req, res) {
         if (nomineeKeys.some((key) => !NOMINEE_IDS.has(key))) {
           return sendJson(res, 400, { error: 'Ese nominado no existe.' });
         }
-        const antiBotError = await antiBotCheck(req, args); if (antiBotError) return sendJson(res, 400, { ok: false, error: antiBotError }); const result = await insertVotes(identity, nomineeKeys);
+        const whatsapp = normalizeWhatsapp(args.whatsapp); if (!whatsapp) return sendJson(res, 400, { ok: false, error: 'Escribe tu WhatsApp a 10 dígitos para votar. Solo se permite un voto por número.' }); const antiBotError = await antiBotCheck(req, args); if (antiBotError) return sendJson(res, 400, { ok: false, error: antiBotError }); const result = await insertVotes(identity, nomineeKeys, hashWhatsapp(whatsapp)); if (result.duplicateWhatsapp) return sendJson(res, 400, { ok: false, error: 'Ese número de WhatsApp ya votó. Solo se permite un voto por número.' });
         return sendJson(res, 200, {
           data: { counted: !result.duplicate, state: await resultsPayload(identity) },
         });
