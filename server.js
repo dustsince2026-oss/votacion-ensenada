@@ -94,7 +94,7 @@ function localWrite(votes) {
 // salen del servidor.
 async function listVotes() {
   if (USE_SUPABASE) {
-    const all = []; for (let offset = 0; ; offset += 1000) { const res = await sbFetch('votacion_votos?select=nominee_ids&order=id.asc&limit=1000&offset=' + offset);
+    const all = []; for (let offset = 0; ; offset += 1000) { const res = await sbFetch('votacion_votos?select=nominee_ids,fingerprint_hash&order=id.asc&limit=1000&offset=' + offset);
     if (!res.ok) throw new Error('Supabase list ' + res.status);
     const page = await res.json(); all.push(...page); if (page.length < 1000) break; } return all;
   }
@@ -210,7 +210,7 @@ async function resultsPayload(identity) {
   return {
     nominees,
     totalVotes,
-    totalVoters: submissions.length,
+    totalVoters: submissions.filter((s) => !String(s.fingerprint_hash || '').startsWith('premio-running-addiction-')).length,
     myVotes,
   };
 }
