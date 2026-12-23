@@ -179,14 +179,14 @@ async function resultsPayload(identity) {
     }
   }
 
-  // Todos los nominados con votos llevan votos/porcentaje y lugar,
-  // incluidas las boletas de premio guardadas en votacion_votos, para
-  // que la suma de votos por nominado cuadre con totalVotes. Empates
-  // se muestran todos; sin votos no hay lugares visibles.
+  // Solo el top 10 lleva votos/porcentaje y lugar visibles; del 11.º al
+  // 20.º van ocultos. El conteo interno sigue completo, incluidas las
+  // boletas de premio guardadas en votacion_votos, para que totalVotes
+  // cuadre; sin votos tampoco hay lugar visible.
   const ranked = NOMINEES.map((n, index) => {
     const votes = counts[n.key];
     const rank = votes > 0 ? 1 + NOMINEES.filter((other) => counts[other.key] > votes).length : null;
-    const visible = rank !== null;
+    const visible = rank !== null && rank <= 10;
     return {
       ...n,
       votes: visible ? votes : null,
@@ -198,7 +198,7 @@ async function resultsPayload(identity) {
   });
   const top = ranked.filter((n) => n._visible).sort((a, b) => a.rank - b.rank || a._index - b._index);
   // El resto conserva el orden
-  // original; solo quedan ahí los nominados sin votos.
+  // original; ahí quedan los nominados fuera del top 10.
   const rest = ranked.filter((n) => !n._visible).sort((a, b) => a._index - b._index);
   const nominees = [...top, ...rest].map(({ _index, _visible, ...n }) => n);
 
