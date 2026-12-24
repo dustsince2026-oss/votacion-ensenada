@@ -249,7 +249,7 @@ async function handleRequest(req, res) {
       const body = await readBody(req);
       const args = body.args || {};
       const identity = deviceIdentity(args);
-      if (body.action === 'castVote' && !identity.tokenHash) { // token solo al votar; getState sin token = visitante nuevo
+      /* VOTACIÓN FINALIZADA 24 dic 2026 por orden de Orlan */ if (body.action === 'castVote') { return sendJson(res, 403, { ok: false, error: 'Votación finalizada' }); } if (body.action === 'castVote' && !identity.tokenHash) { // token solo al votar; getState sin token = visitante nuevo
         return sendJson(res, 400, { error: 'No se pudo reconocer tu teléfono. Intenta de nuevo.' });
       }
       if (body.action === 'getState') {
